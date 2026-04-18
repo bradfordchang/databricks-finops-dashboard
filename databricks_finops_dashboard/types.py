@@ -23,11 +23,16 @@ class CostRow(TypedDict):
 
 
 class BudgetRow(TypedDict):
-    policy_name: str
-    workspace_id: str
-    budget_amount: float
-    actual_spend: float
-    pct_used: float
+    """Budget-policy spend aggregate.
+
+    Sourced from `budget_status.sql`, which returns only `policy_id` and
+    `period_cost` because `system.billing.budget_policy` is not a documented
+    system table. Policy name / budget-amount / pct-used resolution is deferred
+    to a future task that calls the Budget Policy REST API.
+    """
+
+    policy_id: str
+    period_cost: float
 
 
 class TrendPoint(TypedDict):

@@ -43,10 +43,7 @@ def test_audit_finding_shape() -> None:
 
 def test_budget_row_shape() -> None:
     row: BudgetRow = {
-        "policy_name": "team-a",
-        "workspace_id": "123",
-        "budget_amount": 1000.0,
-        "actual_spend": 800.0,
-        "pct_used": 80.0,
+        "policy_id": "pol-abc",
+        "period_cost": 1234.5,
     }
-    assert row["pct_used"] == 80.0
+    assert row["period_cost"] == 1234.5
