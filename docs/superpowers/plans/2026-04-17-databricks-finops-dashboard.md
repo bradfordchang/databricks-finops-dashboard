@@ -2934,14 +2934,33 @@ def _rows_to_table(header: list[str], rows: list[list[Any]]) -> Table:
     return t
 
 
+# DRIFT: list[dict] → list[dict[str, Any]] (mypy strict); nested _cost_row hoisted
+# to module level and takes dim_keys as an explicit parameter; BudgetRow narrowed to
+# {policy_id, period_cost} — policy name / budget-amount / pct-used deferred pending
+# Budget Policy REST API.
+def _cost_row(r: dict[str, Any], dim_keys: list[str]) -> list[Any]:
+    cells: list[Any] = []
+    for k in dim_keys:
+        v = r["dimensions"].get(k, "")
+        if k == "workspace_id" and r.get("display_name"):
+            v = r["display_name"]
+        cells.append(v)
+    cells += [
+        f"${r['previous_cost']:,.2f}",
+        f"${r['current_cost']:,.2f}",
+        f"{r['pct_change']:.2f}%" if r.get("pct_change") is not None else "—",
+    ]
+    return cells
+
+
 def dashboard_to_pdf(
     *,
     title: str,
     run_meta: dict[str, Any],
-    cost_rows: list[dict],
-    budget_rows: list[dict],
-    trend_points: list[dict],
-    audit_findings: list[dict],
+    cost_rows: list[dict[str, Any]],
+    budget_rows: list[dict[str, Any]],
+    trend_points: list[dict[str, Any]],
+    audit_findings: list[dict[str, Any]],
 ) -> bytes:
     buf = io.BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=letter, title=title)
@@ -2954,29 +2973,13 @@ def dashboard_to_pdf(
         story += [Paragraph("Cost", styles["Heading2"])]
         dim_keys = list(cost_rows[0]["dimensions"].keys())
         header = [k.replace("_", " ").title() for k in dim_keys] + ["Previous", "Current", "Δ %"]
-        def _cost_row(r: dict) -> list[Any]:
-            cells: list[Any] = []
-            for k in dim_keys:
-                v = r["dimensions"].get(k, "")
-                if k == "workspace_id" and r.get("display_name"):
-                    v = r["display_name"]
-                cells.append(v)
-            cells += [
-                f"${r['previous_cost']:,.2f}",
-                f"${r['current_cost']:,.2f}",
-                f"{r['pct_change']:.2f}%" if r.get("pct_change") is not None else "—",
-            ]
-            return cells
-        story += [_rows_to_table(header, [_cost_row(r) for r in cost_rows]), Spacer(1, 12)]
+        story += [_rows_to_table(header, [_cost_row(r, dim_keys) for r in cost_rows]), Spacer(1, 12)]
 
     if budget_rows:
         story += [Paragraph("Budget", styles["Heading2"])]
         story += [_rows_to_table(
-            ["Policy", "Workspace", "Budget", "Actual", "% used"],
-            [[r["policy_name"], r["workspace_id"],
-              f"${r['budget_amount']:,.2f}", f"${r['actual_spend']:,.2f}",
-              f"{r['pct_used']:.2f}%"]
-             for r in budget_rows],
+            ["Policy", "Period cost"],
+            [[r["policy_id"], f"${r['period_cost']:,.2f}"] for r in budget_rows],
         ), Spacer(1, 12)]
 
     if trend_points:
