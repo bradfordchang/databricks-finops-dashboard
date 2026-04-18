@@ -26,7 +26,7 @@ from .views.audit import CHECKS, run_checks
 from .views.cost import build_budget_rows, build_cost_rows
 from .views.trend import build_trend_points
 from .warehouse import list_warehouses, pick_warehouse_interactive, validate_warehouse
-from .windows import derive_windows
+from .windows import derive_trend_window, derive_windows
 
 
 def run(args: Namespace) -> int:  # noqa: C901 — orchestration is inherently branchy
@@ -147,11 +147,12 @@ def run(args: Namespace) -> int:  # noqa: C901 — orchestration is inherently b
             console.print(budget_table(budget_rows))
 
     elif args.subcommand == "trend":
+        trend_start_d, trend_end_d = derive_trend_window()
         trend_points = build_trend_points(
             execu,
             price_table=price_table,
-            start_date=start_date,
-            end_date=end_date,
+            start_date=trend_start_d.isoformat(),
+            end_date=trend_end_d.isoformat(),
             workspace_ids=workspace_ids,
             tag_filters=tag_filters,
         )

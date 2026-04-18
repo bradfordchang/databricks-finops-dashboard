@@ -25,3 +25,19 @@ def derive_windows(
     prev_end = curr_start - timedelta(days=1)
     prev_start = prev_end - timedelta(days=days - 1)
     return (curr_start, curr_end, prev_start, prev_end)
+
+
+def derive_trend_window(today: date | None = None, months: int = 6) -> tuple[date, date]:
+    """Return (start_date, end_date) covering the last `months` calendar months.
+
+    end_date is today. start_date is the first day of the month that is `months - 1`
+    calendar months before today's month — so grouping by `date_trunc('MONTH', ...)`
+    yields exactly `months` buckets.
+    """
+    today = today or date.today()
+    year = today.year
+    month = today.month - (months - 1)
+    while month <= 0:
+        month += 12
+        year -= 1
+    return (date(year, month, 1), today)
