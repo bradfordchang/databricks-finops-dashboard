@@ -52,21 +52,108 @@ def _check_cost_spikes(
     return out
 
 
-# Stubs — filled in by Task 17
-def _check_idle_warehouses(**_: object) -> list[AuditFinding]:
-    raise NotImplementedError
+def _check_idle_warehouses(
+    execu: SqlExecutor,
+    *,
+    start_date: str,
+    end_date: str,
+    idle_threshold: float,
+    **_: object,
+) -> list[AuditFinding]:
+    sql = render_query("audit_idle_warehouses", {"workspace_filter": ""})
+    raw = execu.query(
+        sql,
+        params={
+            "start_date": start_date,
+            "end_date": end_date,
+            "max_queries": 5,
+            "min_uptime_hours": idle_threshold,
+        },
+    )
+    return [
+        AuditFinding(
+            check="idle_warehouses",
+            severity="medium",
+            subject=f"ws={r['workspace_id']} / {r['warehouse_name'] or r['warehouse_id']}",
+            detail=f"{r['query_span_hours']}h span, {r['query_count']} queries",
+            metrics={"query_count": float(r["query_count"])},
+        )
+        for r in raw
+    ]
 
 
-def _check_zero_traffic_serving(**_: object) -> list[AuditFinding]:
-    raise NotImplementedError
+def _check_zero_traffic_serving(
+    execu: SqlExecutor,
+    *,
+    start_date: str,
+    end_date: str,
+    **_: object,
+) -> list[AuditFinding]:
+    from datetime import date
+
+    lookback_days = (date.fromisoformat(end_date) - date.fromisoformat(start_date)).days or 7
+    sql = render_query("audit_zero_traffic_serving", {"workspace_filter": ""})
+    raw = execu.query(sql, params={"lookback_days": lookback_days})
+    return [
+        AuditFinding(
+            check="zero_traffic_serving",
+            severity="info",
+            subject=f"ws={r['workspace_id']} / {r['endpoint_name']}",
+            detail=f"0 requests; last seen {r['last_request_time'] or 'never'}",
+            metrics={},
+        )
+        for r in raw
+    ]
 
 
-def _check_photon_eligible(**_: object) -> list[AuditFinding]:
-    raise NotImplementedError
+def _check_photon_eligible(
+    execu: SqlExecutor,
+    *,
+    price_table: str,
+    start_date: str,
+    end_date: str,
+    **_: object,
+) -> list[AuditFinding]:
+    sql = render_query(
+        "audit_photon_eligible",
+        {"price_table": price_table, "workspace_filter": "", "tag_filter": ""},
+    )
+    raw = execu.query(sql, params={"start_date": start_date, "end_date": end_date})
+    return [
+        AuditFinding(
+            check="photon_eligible",
+            severity="medium",
+            subject=f"ws={r['workspace_id']} / {r['product']} / {r['sku_name']}",
+            detail=f"{float(r['dbus']):,.1f} DBUs (${float(r['cost']):,.2f}) without Photon",
+            metrics={"dbus": float(r["dbus"]), "cost": float(r["cost"])},
+        )
+        for r in raw
+    ]
 
 
-def _check_failed_jobs(**_: object) -> list[AuditFinding]:
-    raise NotImplementedError
+def _check_failed_jobs(
+    execu: SqlExecutor,
+    *,
+    price_table: str,
+    start_date: str,
+    end_date: str,
+    **_: object,
+) -> list[AuditFinding]:
+    sql = render_query(
+        "audit_failed_jobs",
+        {"price_table": price_table, "workspace_filter": "", "tag_filter": ""},
+    )
+    raw = execu.query(sql, params={"start_date": start_date, "end_date": end_date})
+    return [
+        AuditFinding(
+            check="failed_jobs",
+            severity="medium",
+            subject=f"ws={r['workspace_id']} / {r['job_name'] or r['job_id']} / run={r['run_id']}",
+            detail=f"termination={r['termination_code']} cost=${float(r['run_cost']):,.2f}",
+            metrics={"run_cost": float(r["run_cost"])},
+        )
+        for r in raw
+    ]
 
 
 CHECKS: dict[str, Callable[..., list[AuditFinding]]] = {
