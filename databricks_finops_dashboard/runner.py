@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import os
 from argparse import Namespace
+from pathlib import Path
 from typing import Any
 
 from rich.console import Console
 
 from .auth import build_client
 from .config import load_config_file, merge_config
+from .config_writer import write_warehouse_id
 from .export.csv import audit_to_csv, cost_to_csv, trend_to_csv
 from .export.json import dashboard_to_json
 from .export.pdf import dashboard_to_pdf
@@ -28,16 +30,25 @@ from .windows import derive_windows
 
 
 def run(args: Namespace) -> int:  # noqa: C901 — orchestration is inherently branchy
+    # ── configure subcommand — early return before fail-fast checks ───────────
+    if args.subcommand == "configure":
+        client = build_client(getattr(args, "profile", None))
+        warehouses = list_warehouses(client)
+        picked_wh = pick_warehouse_interactive(warehouses)
+        config_path = (
+            Path(args.config_file) if getattr(args, "config_file", None) else Path("finops.toml")
+        )
+        write_warehouse_id(config_path, picked_wh)
+        console = Console()
+        console.print(f"Saved warehouse_id={picked_wh} to {config_path}")
+        return 0
+
     # ── Step 1: fail-fast arg validation ──────────────────────────────────────
     if getattr(args, "slack", None) and not os.environ.get("SLACK_BOT_TOKEN"):
         raise SystemExit("--slack requires SLACK_BOT_TOKEN env var")
 
     if getattr(args, "report_type", None) and not getattr(args, "report_name", None):
         raise SystemExit("--report-type requires --report-name")
-
-    # configure subcommand — stub for Task 28
-    if args.subcommand == "configure":
-        return 0
 
     # ── Step 2: config merge ───────────────────────────────────────────────────
     cfg: dict[str, Any] = {}
