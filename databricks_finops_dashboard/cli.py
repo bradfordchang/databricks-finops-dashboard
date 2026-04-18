@@ -86,7 +86,6 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_trend = sub.add_parser("trend")
     _add_shared(p_trend)
-    p_trend.add_argument("--group-by", type=_parse_group_by, default=None)
 
     p_audit = sub.add_parser("audit")
     _add_shared(p_audit)

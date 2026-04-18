@@ -19,7 +19,7 @@
 | `--volume` | | `CATALOG.SCHEMA.VOLUME[/prefix]` | Unity Catalog volume path for uploads |
 | `--slack` | | channel | Slack channel to post report to (e.g. `#finops`) |
 
-### `cost` and `trend`
+### `cost`
 
 | Flag | Type | Description |
 |------|------|-------------|
@@ -45,6 +45,9 @@ month before that. Day boundaries follow the UTC clock.
 
 When `--time-range` is omitted, the default is set by the config file or, if
 absent, each subcommand falls back to a 30-day window.
+
+**`trend` is the exception:** it always renders the last 6 calendar months
+(including the current, partial month) and ignores `--time-range`.
 
 ---
 
