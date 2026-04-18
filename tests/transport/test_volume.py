@@ -5,7 +5,7 @@ import pytest
 from databricks_finops_dashboard.transport.volume import VolumeError, VolumeTransport
 
 
-def test_put_calls_files_upload():
+def test_put_calls_files_upload() -> None:
     client = MagicMock()
     t = VolumeTransport(client, "main.finops.reports/monthly")
     t.put("a.csv", b"hello")
@@ -15,7 +15,7 @@ def test_put_calls_files_upload():
     assert kwargs["overwrite"] is True
 
 
-def test_rejects_bad_path():
+def test_rejects_bad_path() -> None:
     client = MagicMock()
     with pytest.raises(VolumeError):
         VolumeTransport(client, "not-a-volume-path")
