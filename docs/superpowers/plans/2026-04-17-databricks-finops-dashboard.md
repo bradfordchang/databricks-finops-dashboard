@@ -2771,7 +2771,8 @@ from __future__ import annotations
 
 import csv
 import io
-from typing import Iterable, Mapping
+from collections.abc import Iterable, Mapping  # DRIFT: UP rule — use collections.abc not typing
+from typing import Any
 
 
 def _write(rows: Iterable[Mapping[str, object]], fields: list[str]) -> bytes:
@@ -2783,34 +2784,39 @@ def _write(rows: Iterable[Mapping[str, object]], fields: list[str]) -> bytes:
     return buf.getvalue().encode("utf-8")
 
 
-def cost_to_csv(rows: list[dict]) -> bytes:
+def cost_to_csv(rows: list[dict[str, Any]]) -> bytes:  # DRIFT: list[dict[str, Any]] for strict mypy
     if not rows:
-        return _write([], ["workspace_id", "display_name", "current_cost", "previous_cost", "pct_change"])
+        return _write(
+            [],
+            ["workspace_id", "display_name", "current_cost", "previous_cost", "pct_change"],
+        )  # DRIFT: split across lines to stay under 100-char line limit (E501)
     dim_keys = list(rows[0]["dimensions"].keys())
     fields = [*dim_keys, "display_name", "current_cost", "previous_cost", "pct_change"]
     flat = [
-        {**r["dimensions"],
-         "display_name": r.get("display_name"),
-         "current_cost": r["current_cost"],
-         "previous_cost": r["previous_cost"],
-         "pct_change": r["pct_change"]}
+        {
+            **r["dimensions"],
+            "display_name": r.get("display_name"),
+            "current_cost": r["current_cost"],
+            "previous_cost": r["previous_cost"],
+            "pct_change": r["pct_change"],
+        }
         for r in rows
     ]
     return _write(flat, fields)
 
 
-def budget_to_csv(rows: list[dict]) -> bytes:
-    return _write(
-        rows,
-        ["policy_name", "workspace_id", "budget_amount", "actual_spend", "pct_used"],
-    )
+# DRIFT: BudgetRow narrowed to {policy_id, period_cost} — system.billing.budget_policy
+# is not a documented system table; policy name/budget-amount/pct-used resolution
+# deferred pending Budget Policy REST API.
+def budget_to_csv(rows: list[dict[str, Any]]) -> bytes:  # DRIFT: list[dict[str, Any]]
+    return _write(rows, ["policy_id", "period_cost"])
 
 
-def trend_to_csv(points: list[dict]) -> bytes:
+def trend_to_csv(points: list[dict[str, Any]]) -> bytes:  # DRIFT: list[dict[str, Any]]
     return _write(points, ["month", "cost"])
 
 
-def audit_to_csv(findings: list[dict]) -> bytes:
+def audit_to_csv(findings: list[dict[str, Any]]) -> bytes:  # DRIFT: list[dict[str, Any]]
     rows = [
         {**f, "metrics": ",".join(f"{k}={v}" for k, v in f.get("metrics", {}).items())}
         for f in findings
@@ -2831,10 +2837,10 @@ from typing import Any
 def dashboard_to_json(
     *,
     run_meta: dict[str, Any],
-    cost_rows: list[dict],
-    budget_rows: list[dict],
-    trend_points: list[dict],
-    audit_findings: list[dict],
+    cost_rows: list[dict[str, Any]],  # DRIFT: parameterized for strict mypy
+    budget_rows: list[dict[str, Any]],  # DRIFT: parameterized for strict mypy
+    trend_points: list[dict[str, Any]],  # DRIFT: parameterized for strict mypy
+    audit_findings: list[dict[str, Any]],  # DRIFT: parameterized for strict mypy
 ) -> bytes:
     payload = {
         "run": run_meta,
