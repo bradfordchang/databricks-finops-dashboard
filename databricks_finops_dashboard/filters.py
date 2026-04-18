@@ -45,8 +45,14 @@ def build_tag_filter(
             raise FilterError(f"Invalid tag key: {k!r}")
     predicates = []
     binds: dict[str, str] = {}
+    seen_binds: set[str] = set()
     for k in sorted(tags):
-        bind = f"tag_{k}"
+        bind = "tag_" + k.replace("-", "_")
+        if bind in seen_binds:
+            raise FilterError(
+                f"Tag key {k!r} collides with another key after bind-name normalization"
+            )
+        seen_binds.add(bind)
         predicates.append(f"custom_tags['{k}'] = :{bind}")
         binds[bind] = tags[k]
     return "AND " + " AND ".join(predicates), binds

@@ -56,6 +56,17 @@ def test_tag_filter_rejects_bad_key() -> None:
         build_tag_filter({"'; DROP": "data"})
 
 
+def test_tag_filter_hyphen_key_sanitizes_bind_name() -> None:
+    frag, binds = build_tag_filter({"team-a": "backend"})
+    assert frag == "AND custom_tags['team-a'] = :tag_team_a"
+    assert binds == {"tag_team_a": "backend"}
+
+
+def test_tag_filter_detects_bind_name_collision() -> None:
+    with pytest.raises(FilterError, match="collides"):
+        build_tag_filter({"team-a": "x", "team_a": "y"})
+
+
 def test_group_by_default_when_none() -> None:
     subs = group_by_substitutions(None)
     assert subs["group_select"] == "workspace_id, product"
