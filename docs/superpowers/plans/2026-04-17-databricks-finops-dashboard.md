@@ -1305,12 +1305,20 @@ def build_tag_filter(
             raise FilterError(f"Invalid tag key: {k!r}")
     predicates = []
     binds: dict[str, str] = {}
+    seen_binds: set[str] = set()
     for k in sorted(tags):
-        bind = f"tag_{k}"
+        bind = "tag_" + k.replace("-", "_")
+        if bind in seen_binds:
+            raise FilterError(
+                f"Tag key {k!r} collides with another key after bind-name normalization"
+            )
+        seen_binds.add(bind)
         predicates.append(f"custom_tags['{k}'] = :{bind}")
         binds[bind] = tags[k]
     return "AND " + " AND ".join(predicates), binds
 
+
+**Note on hyphen sanitization:** While `_ID_RE` allows hyphens in tag keys (e.g., `team-a`), the loader's `_TAG_FILTER_RE` restricts bind names to `[a-zA-Z_][a-zA-Z0-9_]*` (no hyphens). We sanitize hyphens to underscores in the bind name but keep them intact in the `custom_tags['<key>']` reference, which the loader accepts. We also detect collisions (e.g., `team-a` and `team_a` both mapping to `tag_team_a`) and reject them rather than silently overwriting.
 
 _STATIC_GROUP_BY = {
     None: ("workspace_id, product", "workspace_id, product"),
@@ -1838,17 +1846,17 @@ def test_tag_filters_flow_as_named_binds():
 def test_budget_rows_pass_through():
     execu = MagicMock()
     execu.query.return_value = [
-        {
-            "policy_name": "a", "workspace_id": "1",
-            "budget_amount": "1000.0", "actual_spend": "1100.0", "pct_used": "110.0",
-        }
+        {"policy_id": "pol-abc", "period_cost": "1234.5"},
+        {"policy_id": "pol-def", "period_cost": None},
     ]
     rows = build_budget_rows(
-        execu, price_table="system.billing.list_prices", today="2026-04-17",
+        execu, price_table="system.billing.list_prices",
         start_date="2026-04-01", end_date="2026-04-17",
         workspace_ids=None, tag_filters=None,
     )
-    assert rows[0]["pct_used"] == 110.0
+    assert rows[0]["policy_id"] == "pol-abc"
+    assert rows[0]["period_cost"] == 1234.5
+    assert rows[1]["period_cost"] == 0.0  # None coerces to 0.0
 ```
 
 - [ ] **Step 2: Run test — fail**
@@ -1948,7 +1956,6 @@ def build_budget_rows(
     execu: SqlExecutor,
     *,
     price_table: str,
-    today: str,
     start_date: str,
     end_date: str,
     workspace_ids: list[str] | None,
@@ -1967,7 +1974,6 @@ def build_budget_rows(
     raw = execu.query(
         sql,
         params={
-            "today": today,
             "start_date": start_date,
             "end_date": end_date,
             **ws_binds,
@@ -1978,11 +1984,8 @@ def build_budget_rows(
     for r in raw:
         out.append(
             BudgetRow(
-                policy_name=str(r["policy_name"]),
-                workspace_id=str(r["workspace_id"]),
-                budget_amount=_to_float(r.get("budget_amount")) or 0.0,
-                actual_spend=_to_float(r.get("actual_spend")) or 0.0,
-                pct_used=_to_float(r.get("pct_used")) or 0.0,
+                policy_id=str(r["policy_id"]),
+                period_cost=_to_float(r.get("period_cost")) or 0.0,
             )
         )
     return out
