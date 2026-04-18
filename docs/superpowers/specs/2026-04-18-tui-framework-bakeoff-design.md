@@ -241,7 +241,15 @@ Orchestrator logs phase start/end timestamps to `docs/superpowers/reviews/bakeof
 - Final integration of the winner into main — that's a separate follow-up project.
 - Cross-reviewer calibration or bias-correction beyond the red-team prompt.
 
-## 8. Done means
+## 8. Review advisories explicitly declined
+
+Surfaced by the spec reviewer on 2026-04-18 and consciously not patched; noted here so they aren't re-raised during implementation.
+
+- **"Can't build" scoring could look respectable under re-normalization** — a broken impl scoring NE/NE/4/5/1 re-normalizes to 3.58. Could auto-disqualify on build failure instead. Declined: keep re-normalization uniform; the synthesizer's rationale text is expected to surface "this impl didn't build" plainly regardless of the numeric total.
+- **Pre-warm SELECT 1 has no timeout** — indefinite hang could block orchestrator. Declined: the orchestrator's outer timeout handling is implementation detail for the plan, not the spec.
+- **Stopwatch jitter on time-to-first-paint** — ~200ms human-timing jitter. Declined: accepted as noise given UX-quality is weighted at 25% with other sub-criteria; reviewers are not to over-interpret sub-500ms deltas.
+
+## 9. Done means
 
 - Three working prototype builds on three branches.
 - Three review documents with complete scores, evidence, and text snapshots.
