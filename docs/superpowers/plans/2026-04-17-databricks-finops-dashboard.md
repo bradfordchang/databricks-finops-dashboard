@@ -2504,13 +2504,14 @@ def test_cost_table_single_dim_grouping():
     assert "STANDARD_DBU" in out
     assert "100.00%" in out
 
-def test_budget_table_flags_over_budget():
-    rows = [{
-        "policy_name": "a", "workspace_id": "1",
-        "budget_amount": 1000.0, "actual_spend": 1100.0, "pct_used": 110.0,
-    }]
+def test_budget_table_shows_policy_cost():
+    # DRIFT (Task 19): BudgetRow was narrowed to {policy_id, period_cost} in Task 11
+    # because system.billing.budget_policy is not a documented system table; name/amount/pct
+    # resolution is deferred to a future task calling the Budget Policy REST API.
+    rows = [{"policy_id": "p1", "period_cost": 1100.0}]
     out = _render(budget_table(rows))
-    assert "110.00%" in out
+    assert "p1" in out
+    assert "$1,100.00" in out
 
 def test_audit_table_empty_state():
     out = _render(audit_table([]))
@@ -2569,22 +2570,14 @@ def cost_table(rows: list[CostRow]) -> Table:
 
 
 def budget_table(rows: list[BudgetRow]) -> Table:
+    # NOTE: BudgetRow is narrowed to {policy_id, period_cost} because
+    # system.billing.budget_policy is not a documented system table; name/amount/pct
+    # resolution is deferred to a future task that calls the Budget Policy REST API.
     t = Table(title="Budget status", show_lines=True)
     t.add_column("Policy")
-    t.add_column("Workspace")
-    t.add_column("Budget", justify="right")
-    t.add_column("Actual", justify="right")
-    t.add_column("% used", justify="right")
+    t.add_column("Period cost", justify="right")
     for r in rows:
-        pct = r["pct_used"]
-        style = "bold red" if pct > 100 else ""
-        t.add_row(
-            r["policy_name"], r["workspace_id"],
-            fmt_money(r["budget_amount"]),
-            fmt_money(r["actual_spend"]),
-            f"{pct:.2f}%",
-            style=style,
-        )
+        t.add_row(r["policy_id"], fmt_money(r["period_cost"]))
     return t
 
 
