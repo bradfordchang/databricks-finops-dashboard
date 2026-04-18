@@ -9,6 +9,8 @@ from __future__ import annotations
 import time
 from typing import Any
 
+from databricks.sdk.service.sql import StatementParameterListItem
+
 
 class SqlError(RuntimeError):
     pass
@@ -26,7 +28,9 @@ class SqlExecutor:
     def query(self, statement: str, params: dict[str, Any] | None = None) -> list[dict[str, Any]]:
         """Execute a parameterized SQL statement; return rows as list[dict]."""
         params = params or {}
-        sdk_params = [{"name": k, "value": _scalar_to_sdk(v)} for k, v in params.items()]
+        sdk_params = [
+            StatementParameterListItem(name=k, value=_scalar_to_sdk(v)) for k, v in params.items()
+        ]
         attempts = 0
         last: Exception | None = None
         while attempts < 2:
@@ -38,6 +42,7 @@ class SqlExecutor:
                     parameters=sdk_params,
                     wait_timeout=self._wait_timeout,
                 )
+                resp = self._await_terminal(resp)
                 return _shape(resp)
             except RETRYABLE as e:
                 last = e
@@ -47,6 +52,16 @@ class SqlExecutor:
             except Exception as e:
                 raise SqlError(str(e)) from e
         raise SqlError(f"Statement failed after retry: {last!r}")
+
+    def _await_terminal(self, resp: Any, poll_interval: float = 2.0, timeout: float = 600.0) -> Any:
+        """Poll get_statement until the statement reaches a terminal state."""
+        start = time.monotonic()
+        while _state_name(resp) in ("PENDING", "RUNNING"):
+            if time.monotonic() - start > timeout:
+                raise SqlError(f"Statement {resp.statement_id} did not complete within {timeout}s")
+            time.sleep(poll_interval)
+            resp = self._client.statement_execution.get_statement(resp.statement_id)
+        return resp
 
 
 def _scalar_to_sdk(v: Any) -> str:
@@ -59,9 +74,18 @@ def _scalar_to_sdk(v: Any) -> str:
     return str(v)
 
 
+def _state_name(resp: Any) -> str:
+    """Return state as a string whether the SDK hands back an enum or a raw string."""
+    state = resp.status.state
+    return state.value if hasattr(state, "value") else str(state)
+
+
 def _shape(resp: Any) -> list[dict[str, Any]]:
-    if resp.status.state != "SUCCEEDED":
-        raise SqlError(f"Statement state {resp.status.state}")
+    state = _state_name(resp)
+    if state != "SUCCEEDED":
+        error = getattr(resp.status, "error", None)
+        detail = f": {error.message}" if error and getattr(error, "message", None) else ""
+        raise SqlError(f"Statement state {state}{detail}")
     cols = [c.name for c in resp.manifest.schema.columns]
     data = resp.result.data_array or []
     return [dict(zip(cols, row, strict=False)) for row in data]
