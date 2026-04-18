@@ -145,17 +145,25 @@ git commit -m "Add pre-flight check for TUI bakeoff"
 
 ---
 
-### Task 3: Create the three branches
+### Task 3: Create the three branches and verify origin remote
 
 Each builder subagent uses `isolation: "worktree"` with a pre-existing branch. We create the branches here so they're discoverable and so this task leaves a clean audit trail.
 
-- [ ] **Step 1: Create branches from main, no commits**
+- [ ] **Step 0: Verify origin remote is reachable**
 
-Run each:
+Run: `git remote get-url origin`
+Expected: a URL (e.g., `git@github.com:bradfordchang/databricks-finops-dashboard.git`). If this errors, the builders' `git push` steps will fail — stop and fix before continuing.
+
+Run: `git ls-remote --heads origin HEAD`
+Expected: a SHA. This verifies the remote is not just configured but actually reachable/authenticated.
+
+- [ ] **Step 1: Create branches from main, idempotently**
+
+Run each (the `-f` makes this re-runnable if a prior run left branches behind):
 ```bash
-git branch tui/textual main
-git branch tui/bubbletea main
-git branch tui/ratatui main
+git branch -f tui/textual main
+git branch -f tui/bubbletea main
+git branch -f tui/ratatui main
 ```
 
 - [ ] **Step 2: Verify**
@@ -313,7 +321,7 @@ REQUIREMENTS:
 3. Accept --profile and --warehouse-id flags (use stdlib flag package).
 4. Single binary target: `go build -o tui-go/tui-go ./cmd/tui-go` or equivalent. Document exact build command in DEMO.md.
 5. DEMO.md at tui-go/ root.
-6. If live query fails, fall back to ../tests/fixtures/bakeoff_cost_rows.json (resolve path relative to repo root via upward search from binary location, or via --fixture flag). Log "fallback to fixture" to stderr.
+6. If live query fails, fall back to tests/fixtures/bakeoff_cost_rows.json. The fixture lives at the worktree root, so from inside tui-go/ the relative path is `../tests/fixtures/bakeoff_cost_rows.json`; from a binary invoked at the worktree root it is `./tests/fixtures/bakeoff_cost_rows.json`. Accept `--fixture <path>` to override. Log "fallback to fixture" to stderr when triggered.
 
 SELF-VERIFY CHECKLIST:
 - `go vet ./...` clean.
@@ -375,7 +383,7 @@ REQUIREMENTS:
 2. Accept --profile and --warehouse-id flags via clap.
 3. Single release binary: `cargo build --release` produces tui-rs/target/release/tui-rs. Document in DEMO.md.
 4. DEMO.md at tui-rs/ root.
-5. If the SDK layer errors, fall back to ../tests/fixtures/bakeoff_cost_rows.json (via --fixture flag or auto-detection). Log "fallback to fixture" to stderr.
+5. If the SDK layer errors, fall back to tests/fixtures/bakeoff_cost_rows.json. The fixture lives at the worktree root, so from inside tui-rs/ the relative path is `../tests/fixtures/bakeoff_cost_rows.json`; from a binary invoked at the worktree root it is `./tests/fixtures/bakeoff_cost_rows.json`. Accept `--fixture <path>` to override. Log "fallback to fixture" to stderr when triggered.
 
 SELF-VERIFY CHECKLIST:
 - `cargo check` clean.
@@ -446,11 +454,15 @@ Spec §4.4 — removes cold-start from reviewers' time-to-first-paint measuremen
 - [ ] **Step 1: Run the preflight again**
 
 Run: `uv run python docs/superpowers/plans/bakeoff_preflight.py`
-Expected: exit 0. This warms the warehouse.
+
+Three possible outcomes:
+- **Exit 0:** warehouse is warm, reviewers proceed in live mode.
+- **Exit 1 (credentials broken):** This is a hard failure. Append `<now> | phaseB | prewarm_fail | credentials` to the log, commit, and jump to Task 11 with a failure summary. Do not dispatch reviewers.
+- **Exit 2 (warehouse unreachable):** Not a hard failure. Append `<now> | phaseB | prewarm | fixture-only: <reason>` to the log and set a local variable `FIXTURE_ONLY=true`. In Task 8, prepend this line to each reviewer prompt: `OVERRIDE: warehouse is unreachable — use the fixture at tests/fixtures/bakeoff_cost_rows.json for all data, and note 'tested on fixtures, not live' in every axis's evidence.`
 
 - [ ] **Step 2: Record in the log**
 
-Append `<now> | phaseB | prewarm | <state>`.
+Append `<now> | phaseB | prewarm | <state>` (state = `live` / `fixture-only` / `failed`) and commit.
 
 ---
 
@@ -481,7 +493,12 @@ RUN COMMAND: <RUN_CMD>
 LIVE DATABRICKS: profile cds-analytics, warehouse id 72ee91bd24dbb082.
 
 STEP 1 — CHECKOUT:
-Create a fresh worktree: `git worktree add /tmp/bakeoff-review-<FRAMEWORK> <BRANCH>`. cd into it. Verify HEAD matches the branch tip.
+Clean up any stale worktree from a prior run, then create a fresh one:
+```
+git worktree remove --force /tmp/bakeoff-review-<FRAMEWORK> 2>/dev/null || true
+git worktree add /tmp/bakeoff-review-<FRAMEWORK> <BRANCH>
+```
+cd into it. Verify HEAD matches the branch tip.
 
 STEP 2 — RED TEAM (mandatory, do this BEFORE scoring):
 Read the impl code thoroughly. Identify three concrete things you dislike — real issues, not nits. Write them down. These go in the "Three things I dislike" section of the review verbatim.
@@ -510,18 +527,14 @@ Score each axis 1–5 or NE per the rubric (spec §5.1). Distribution of 1 is re
 
 Use the exact template from spec §5.2. Compute the weighted total yourself using the re-normalization formula from spec §5.5. Any NE axis must cite the reason in its Evidence paragraph.
 
-STEP 6 — COMMIT (on main):
-From the main repo checkout, not the review worktree:
-```bash
-cd /Users/bradford.chang/Devel/databricks-finops-dashboard
-git add docs/superpowers/reviews/2026-04-18-<FRAMEWORK>-review.md docs/superpowers/reviews/captures/<FRAMEWORK>/
-git commit -m "Add <FRAMEWORK> review for TUI bakeoff"
-```
+STEP 6 — DO NOT COMMIT:
+Write the review file and the seven capture files directly to the paths above on disk. DO NOT run `git add` or `git commit` — three reviewers running in parallel committing to the same checkout would race. The orchestrator commits all review artifacts in a single commit during Task 9.
 
 ABSOLUTE RULES:
 - No interactive prompts.
 - Do not modify the impl code — you are evaluating it, not fixing it.
 - Do not read the other two reviews — your evaluation must be independent.
+- Do not run any `git commit` command. Write files only.
 - Return a one-paragraph status summary with your final weighted total.
 ```
 
@@ -562,13 +575,14 @@ done
 ```
 Expected: each prints 7. If any prints fewer, the reviewer didn't capture everything — note it; not fatal.
 
-- [ ] **Step 3: Commit any outstanding artifacts**
+- [ ] **Step 3: Commit all review artifacts in one commit**
 
+Reviewers write files only (per the prompt); the orchestrator commits now. Run:
 ```bash
 git add docs/superpowers/reviews/
-git status
+git commit -m "Add all three TUI bakeoff reviews and captures"
 ```
-If anything is uncommitted (reviewer subagent failed to commit): commit now with message `Add remaining TUI bakeoff review artifacts`.
+Expected: single commit containing the three `*-review.md` files and all files under `captures/<framework>/`. If `git status` shows nothing to commit, all three reviewers failed to produce files — record in log and skip to Task 10 with no-viable-winner as the likely synthesizer outcome.
 
 ---
 
