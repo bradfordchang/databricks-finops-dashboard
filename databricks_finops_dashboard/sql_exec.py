@@ -3,6 +3,7 @@
 All SQL in this tool goes through SqlExecutor. One retry on transient errors.
 Tests mock SqlExecutor (not the SDK) — see test_sql_exec for the interface.
 """
+
 from __future__ import annotations
 
 import time
@@ -22,14 +23,10 @@ class SqlExecutor:
         self._warehouse_id = warehouse_id
         self._wait_timeout = wait_timeout
 
-    def query(
-        self, statement: str, params: dict[str, Any] | None = None
-    ) -> list[dict[str, Any]]:
+    def query(self, statement: str, params: dict[str, Any] | None = None) -> list[dict[str, Any]]:
         """Execute a parameterized SQL statement; return rows as list[dict]."""
         params = params or {}
-        sdk_params = [
-            {"name": k, "value": _scalar_to_sdk(v)} for k, v in params.items()
-        ]
+        sdk_params = [{"name": k, "value": _scalar_to_sdk(v)} for k, v in params.items()]
         attempts = 0
         last: Exception | None = None
         while attempts < 2:

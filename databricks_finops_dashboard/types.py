@@ -1,4 +1,5 @@
 """Typed dict shapes for view-layer outputs. No logic — only structure."""
+
 from typing import Literal, TypedDict
 
 Severity = Literal["high", "medium", "info"]
