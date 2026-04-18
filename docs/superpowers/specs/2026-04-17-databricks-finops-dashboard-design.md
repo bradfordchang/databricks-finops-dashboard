@@ -72,17 +72,16 @@ databricks_finops_dashboard/
 ├── pricing.py              # probe account_prices, pick source for run
 ├── sql_exec.py             # thin wrapper around Statement Execution API
 ├── queries/                # all SQL lives here as .sql templates
-│   ├── cost_summary.sql
-│   ├── cost_by_product.sql
-│   ├── cost_by_workspace.sql
-│   ├── cost_by_tag.sql
+│   ├── cost_summary.sql    # parameterized by {group_select}/{group_by}
 │   ├── trend_monthly.sql
 │   ├── budget_status.sql
+│   ├── workspaces_lookup.sql
 │   ├── audit_cost_spikes.sql
 │   ├── audit_idle_warehouses.sql
 │   ├── audit_zero_traffic_serving.sql
 │   ├── audit_photon_eligible.sql
 │   └── audit_failed_jobs.sql
+├── filters.py              # build_workspace_filter + build_tag_filter + group_by spec
 ├── views/
 │   ├── cost.py             # runs cost_* queries, builds cost view rows
 │   ├── trend.py            # runs trend query, builds monthly series
@@ -213,6 +212,7 @@ Used by every cost query. `{price_table}` is substituted once per run by `pricin
 
 ```sql
 -- {price_table} ∈ {system.billing.account_prices, system.billing.list_prices}
+-- {workspace_filter}, {tag_filter} are either "" or AND-predicates emitted by filters.py
 WITH priced_usage AS (
   SELECT
     u.account_id,
@@ -230,6 +230,8 @@ WITH priced_usage AS (
     AND u.usage_start_time >= p.price_start_time
     AND (u.usage_end_time <= p.price_end_time OR p.price_end_time IS NULL)
   WHERE u.usage_date BETWEEN :start_date AND :end_date
+    {workspace_filter}
+    {tag_filter}
 )
 ```
 
@@ -239,24 +241,28 @@ Join pattern follows the example provided during brainstorming.
 
 ```sql
 SELECT
-  workspace_id,
-  product,
+  {group_select},
   SUM(CASE WHEN usage_date BETWEEN :curr_start AND :curr_end THEN cost END) AS current_cost,
   SUM(CASE WHEN usage_date BETWEEN :prev_start AND :prev_end THEN cost END) AS previous_cost
 FROM priced_usage
-GROUP BY workspace_id, product
+GROUP BY {group_by}
 ```
 
-Joined client-side to `system.access.workspaces_latest` for friendly workspace names.
+For the default `--group-by` (unset), `{group_select}` = `{group_by}` = `"workspace_id, product"`. Joined client-side to `system.access.workspaces_latest` for friendly workspace names.
 
 #### `--group-by` variants
 
-All cost groupings reuse the same `priced_usage` CTE with a swapped `GROUP BY` (and matching `SELECT` list). There is not a separate query file per grouping:
+All cost groupings reuse the same `cost_summary.sql` template, with the `SELECT` list and `GROUP BY` clause set via two identifier placeholders — `{group_select}` and `{group_by}` — that are chosen together from an allowlist in `filters.py`. There is not a separate query file per grouping.
 
-- `workspace` → `GROUP BY workspace_id`
-- `product` → `GROUP BY product`
-- `sku` → `GROUP BY sku_name`
-- `tag:<key>` → `GROUP BY custom_tags[:<key>]` (parameterized, key validated against an identifier regex)
+| `--group-by` flag | `{group_select}` | `{group_by}` |
+|---|---|---|
+| _(unset; default)_ | `workspace_id, product` | `workspace_id, product` |
+| `workspace` | `workspace_id` | `workspace_id` |
+| `product` | `product` | `product` |
+| `sku` | `sku_name` | `sku_name` |
+| `tag:<key>` | `custom_tags['<key>'] AS tag_value` | `custom_tags['<key>']` |
+
+For `tag:<key>`, the `<key>` is validated against `^[a-zA-Z_][a-zA-Z0-9_\-]{0,127}$` before substitution — user input never reaches the template raw. Values (tag values, workspace IDs, date bounds) go through named bind parameters.
 
 #### Period arithmetic for `--time-range`
 
@@ -327,9 +333,12 @@ If successful with rows > 0, use `account_prices` for the run; else `list_prices
 1. Read `system.access.workspaces_latest` via a one-off lookup query.
 2. For each user-supplied value, match against `workspace_id` first, then `workspace_name`.
 3. Error if any value matches nothing; warn if any matches multiple (shouldn't happen but surface it).
-4. The resolved `workspace_id` list is bound to every subsequent query as `:workspace_ids` (added to the `priced_usage` `WHERE` clause).
+4. `filters.build_workspace_filter(ids)` returns a `(fragment, binds)` pair:
+   - `fragment = "AND u.workspace_id IN (:ws_0, :ws_1, …)"`
+   - `binds   = {"ws_0": "123…", "ws_1": "456…", …}`
+5. The fragment is substituted into the `cost_summary.sql` (and other cost/trend queries) `{workspace_filter}` placeholder; the binds are merged into the params passed to `SqlExecutor.query`. If no workspace filter is set, `fragment = ""` and `binds = {}`.
 
-Filtering lives at the CTE level, not in a post-filter, so the SQL does less work.
+This keeps values as named binds (the Statement Execution API doesn't accept array parameters), keeps the filter at the CTE level, and avoids any raw-string injection of user input.
 
 ### Budget status
 
@@ -366,11 +375,17 @@ Rendered in the default cost view alongside the workspace/product table. Rows wh
 
 ### Tag filtering
 
-`custom_tags` is a `MAP<STRING, STRING>`. Filter predicate is generated per-tag:
+`custom_tags` is a `MAP<STRING, STRING>`. `--tag team=data env=prod` runs through `filters.build_tag_filter({"team": "data", "env": "prod"})`, which returns a `(fragment, binds)` pair:
 
-```sql
-custom_tags['team'] = 'data' AND custom_tags['env'] = 'prod'
-```
+- `fragment = "AND custom_tags['team'] = :tag_team AND custom_tags['env'] = :tag_env"` — tag keys are regex-validated (`^[a-zA-Z_][a-zA-Z0-9_\-]{0,127}$`) before string substitution
+- `binds   = {"tag_team": "data", "tag_env": "prod"}` — tag values go through named binds
+
+The fragment is substituted into the `{tag_filter}` placeholder of `cost_summary.sql` / `trend_monthly.sql` / `budget_status.sql`; binds are merged into the call to `SqlExecutor.query`. If no tag filter is set, fragment and binds are both empty.
+
+Note: `-g, --tag` serves two distinct purposes which the runner disambiguates:
+
+- `--tag team=data env=prod` with an `=` sign → _filter_ (passes values through `build_tag_filter`)
+- `--group-by tag:team` → _grouping_ dimension (handled via `{group_select}`/`{group_by}`)
 
 ### SQL parameterization
 
