@@ -44,7 +44,7 @@ _TAG_GROUP_RE = re.compile(r"^custom_tags\['[a-zA-Z_][a-zA-Z0-9_\-]{0,127}'\]$")
 
 # Filter fragments must match one of these shapes (or be empty).
 # They are produced by filters.py — this is a defense-in-depth check.
-_WS_FILTER_RE = re.compile(r"^AND u\.workspace_id IN \(:ws_\d+(?:, :ws_\d+)*\)$")
+_WS_FILTER_RE = re.compile(r"^AND [a-z][a-z0-9_]{0,15}\.workspace_id IN \(:ws_\d+(?:, :ws_\d+)*\)$")
 _TAG_FILTER_RE = re.compile(
     r"^AND custom_tags\['[a-zA-Z_][a-zA-Z0-9_\-]{0,127}'\] = :tag_[a-zA-Z_][a-zA-Z0-9_]*"
     r"(?: AND custom_tags\['[a-zA-Z_][a-zA-Z0-9_\-]{0,127}'\] = :tag_[a-zA-Z_][a-zA-Z0-9_]*)*$"

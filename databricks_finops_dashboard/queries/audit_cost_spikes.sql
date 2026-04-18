@@ -1,4 +1,5 @@
 -- Audit: week-over-week cost spikes per (workspace_id, product) exceeding :threshold percent.
+-- workspace_filter expects alias: u
 WITH priced_usage AS (
   SELECT
     u.workspace_id,

@@ -1,5 +1,6 @@
 -- Audit: DBU usage on compute where Photon was NOT enabled (product_features.is_photon = false).
 -- Costed via the standard priced_usage CTE so results include both DBU quantity and dollar cost.
+-- workspace_filter expects alias: u
 WITH priced_usage AS (
   SELECT
     u.workspace_id,

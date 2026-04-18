@@ -56,10 +56,24 @@ SPEC = [
         },
     ),
     (
+        "audit_idle_warehouses__with_filters",
+        "audit_idle_warehouses",
+        {
+            "workspace_filter": "AND w.workspace_id IN (:ws_0)",
+        },
+    ),
+    (
         "audit_zero_traffic_serving__default",
         "audit_zero_traffic_serving",
         {
             "workspace_filter": "",
+        },
+    ),
+    (
+        "audit_zero_traffic_serving__with_filters",
+        "audit_zero_traffic_serving",
+        {
+            "workspace_filter": "AND se.workspace_id IN (:ws_0)",
         },
     ),
     (
@@ -72,12 +86,30 @@ SPEC = [
         },
     ),
     (
+        "audit_photon_eligible__with_filters",
+        "audit_photon_eligible",
+        {
+            "price_table": "system.billing.list_prices",
+            "workspace_filter": "AND u.workspace_id IN (:ws_0)",
+            "tag_filter": "AND custom_tags['team'] = :tag_team",
+        },
+    ),
+    (
         "audit_failed_jobs__default",
         "audit_failed_jobs",
         {
             "price_table": "system.billing.list_prices",
             "workspace_filter": "",
             "tag_filter": "",
+        },
+    ),
+    (
+        "audit_failed_jobs__with_filters",
+        "audit_failed_jobs",
+        {
+            "price_table": "system.billing.list_prices",
+            "workspace_filter": "AND jrt.workspace_id IN (:ws_0)",
+            "tag_filter": "AND custom_tags['team'] = :tag_team",
         },
     ),
     ("workspaces_lookup", "workspaces_lookup", {}),

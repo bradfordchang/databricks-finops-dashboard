@@ -31,6 +31,23 @@ def test_workspace_filter_rejects_non_digit_ids() -> None:
         build_workspace_filter(["123; DROP"])
 
 
+def test_build_workspace_filter_custom_alias() -> None:
+    frag, binds = build_workspace_filter(["abc"], alias="w")
+    assert frag == "AND w.workspace_id IN (:ws_0)"
+    assert binds == {"ws_0": "abc"}
+
+
+def test_build_workspace_filter_invalid_alias_raises() -> None:
+    with pytest.raises(FilterError):
+        build_workspace_filter(["abc"], alias="u; DROP TABLE")
+
+
+def test_build_workspace_filter_default_alias_unchanged() -> None:
+    frag, binds = build_workspace_filter(["abc"])
+    assert frag == "AND u.workspace_id IN (:ws_0)"
+    assert binds == {"ws_0": "abc"}
+
+
 def test_tag_filter_empty_when_none() -> None:
     frag, binds = build_tag_filter(None)
     assert frag == ""

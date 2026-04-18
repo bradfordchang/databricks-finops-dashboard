@@ -12,6 +12,7 @@ are enforced here.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 
 
 class FilterError(ValueError):
@@ -20,19 +21,24 @@ class FilterError(ValueError):
 
 _ID_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_\-]{0,127}$")
 _WS_ID_RE = re.compile(r"^[a-zA-Z0-9_\-]+$")
+_ALIAS_RE = re.compile(r"[a-z][a-z0-9_]{0,15}")
 
 
 def build_workspace_filter(
-    workspace_ids: list[str] | None,
+    ids: Iterable[str] | None,
+    alias: str = "u",
 ) -> tuple[str, dict[str, str]]:
-    if not workspace_ids:
+    if not _ALIAS_RE.fullmatch(alias):
+        raise FilterError(f"Invalid alias {alias!r}")
+    if not ids:
         return "", {}
-    for wid in workspace_ids:
+    ids_list = list(ids)
+    for wid in ids_list:
         if not _WS_ID_RE.match(wid):
             raise FilterError(f"Invalid workspace id: {wid!r}")
-    binds = {f"ws_{i}": wid for i, wid in enumerate(workspace_ids)}
-    placeholders = ", ".join(f":ws_{i}" for i in range(len(workspace_ids)))
-    return f"AND u.workspace_id IN ({placeholders})", binds
+    binds = {f"ws_{i}": wid for i, wid in enumerate(ids_list)}
+    bind_refs = [f":ws_{i}" for i in range(len(ids_list))]
+    return f"AND {alias}.workspace_id IN ({', '.join(bind_refs)})", binds
 
 
 def build_tag_filter(
