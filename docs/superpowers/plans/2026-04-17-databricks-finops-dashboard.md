@@ -904,14 +904,17 @@ EOF
 
 - [ ] **Step 1: Fetch the schemas**
 
-Use WebFetch on these docs (one at a time):
-- `https://docs.databricks.com/aws/en/admin/system-tables/billing.html` — usage, list_prices, account_prices
-- `https://docs.databricks.com/aws/en/admin/system-tables/budget-policies.html` — budget_policy
-- `https://docs.databricks.com/aws/en/admin/system-tables/compute.html` — clusters, warehouses
-- `https://docs.databricks.com/aws/en/admin/system-tables/lakeflow.html` — jobs, job_run_timeline, pipelines
-- `https://docs.databricks.com/aws/en/admin/system-tables/query.html` — query.history
-- `https://docs.databricks.com/aws/en/admin/system-tables/serving.html` — served_entities, endpoint_usage
-- `https://docs.databricks.com/aws/en/admin/system-tables/workspaces.html` — workspaces_latest
+Use WebFetch on these docs (one at a time). Verified URLs as of 2026-04-17:
+- `https://docs.databricks.com/aws/en/admin/system-tables/billing` — `system.billing.usage` only
+- `https://docs.databricks.com/aws/en/admin/system-tables/pricing` — `system.billing.list_prices`
+- `system.billing.account_prices` — NOT in public docs; probe at runtime, assume schema-compatible with `list_prices`
+- `system.billing.budget_policy` — NOT in public docs; needs a spike (see Open edges in spec)
+- `https://docs.databricks.com/aws/en/admin/system-tables/compute` — `system.compute.clusters`, `node_types`, `node_timeline`
+- `https://docs.databricks.com/aws/en/admin/system-tables/warehouses` — `system.compute.warehouses`
+- `https://docs.databricks.com/aws/en/admin/system-tables/jobs` — `system.lakeflow.jobs`, `job_run_timeline`, `pipelines`
+- `https://docs.databricks.com/aws/en/admin/system-tables/query-history` — `system.query.history`
+- `https://docs.databricks.com/aws/en/ai-gateway/configure-ai-gateway-endpoints` — `system.serving.served_entities`, `endpoint_usage` (under "usage-schema" anchor)
+- `https://docs.databricks.com/aws/en/admin/system-tables/workspaces` — `system.access.workspaces_latest`
 
 - [ ] **Step 2: Record findings**
 
@@ -1508,7 +1511,7 @@ Use shapes from the spec (§"Query design"). The cost-adjacent templates (`trend
 Placeholders / binds:
 
 - `trend_monthly`: `{price_table}`, `{workspace_filter}`, `{tag_filter}`. Binds: `:start_date`, `:end_date` (the 6-month window is derived in Python and passed as binds — no `add_months(current_date, -6)` inside the SQL, so tests stay deterministic).
-- `budget_status`: `{price_table}`, `{workspace_filter}`, `{tag_filter}`. Binds: `:today`, `:start_date`, `:end_date`.
+- `budget_status`: `{price_table}`, `{workspace_filter}`, `{tag_filter}`. Binds: `:today`, `:start_date`, `:end_date`. **!! `system.billing.budget_policy` is not in the public docs (verified 2026-04-17). Before writing `budget_status.sql`, run a spike to confirm the table exists (or re-shape around `usage_metadata.budget_policy_id` + Budget Policy REST API). See `docs/superpowers/notes/2026-04-17-system-tables-schema.md`.**
 - `workspaces_lookup`: no placeholders, no binds. Returns `workspace_id`, `workspace_name` from `system.access.workspaces_latest`.
 
 Example `trend_monthly.sql`:

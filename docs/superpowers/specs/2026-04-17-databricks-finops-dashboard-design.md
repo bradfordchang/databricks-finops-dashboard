@@ -180,7 +180,7 @@ The AWS tool's `--combine` flag (for same-account profiles) is not carried over 
 | Cost summary (current vs previous period) | `SUM(usage_quantity * price)` grouped by period | `system.billing.usage` × pricing |
 | Cost by service | Cost grouped by `billing_origin_product` | `system.billing.usage` |
 | Cost by tag | Cost filtered/grouped by `custom_tags[...]` | `system.billing.usage` |
-| Budget limits vs actuals | Budget policy rows joined to usage rollup | `system.billing.budget_policy` + usage |
+| Budget limits vs actuals | Budget policy rows joined to usage rollup | `system.billing.budget_policy` (preview/unverified — see schema notes) + usage (`usage_metadata.budget_policy_id`) |
 | EC2 instance status | Running warehouses/clusters/pipelines summary | `system.compute.warehouses`, `system.compute.clusters`, `system.lakeflow.pipelines` |
 | 6-month cost trend | Monthly cost rollup for last 6 months | `system.billing.usage` × pricing |
 | Multi-account (AWS profiles) | Single workspace connection → account-wide via system tables; `workspace_id` is a grouping dimension | `system.billing.usage`, joined to `system.access.workspaces_latest` for names |
@@ -343,8 +343,14 @@ This keeps values as named binds (the Statement Execution API doesn't accept arr
 ### Budget status
 
 ```sql
--- system.billing.budget_policy schema is verified during implementation;
--- shape shown here for planning purposes.
+-- !! system.billing.budget_policy is NOT in the public docs as of 2026-04-17.
+-- See docs/superpowers/notes/2026-04-17-system-tables-schema.md.
+-- Before writing budget_status.sql we need a spike to confirm whether the
+-- table exists (possibly under a different name) or whether policies must be
+-- fetched via the Budget Policy REST API and joined client-side against
+-- usage_metadata.budget_policy_id. Column names / period fields below are
+-- placeholder. The join key from usage is
+-- u.usage_metadata.budget_policy_id, NOT workspace_id.
 WITH policies AS (
   SELECT policy_id, policy_name, workspace_id, period_start, period_end, budget_amount
   FROM system.billing.budget_policy
@@ -356,7 +362,7 @@ spend AS (
     SUM(cost) AS actual_spend
   FROM priced_usage pu
   JOIN policies p
-    ON pu.workspace_id = p.workspace_id
+    ON pu.usage_metadata.budget_policy_id = p.policy_id
     AND pu.usage_date BETWEEN p.period_start AND p.period_end
   GROUP BY policy_id
 )
@@ -458,10 +464,12 @@ Dev:
 ## Open edges (acknowledged, not resolved in v1)
 
 1. **Storage-unit SKUs.** `system.billing.usage` mixes `DBU` and `STORAGE_BYTES` and other units. All priced the same way. v1 shows a single `cost` column; `--split-units` can be added later.
-2. **`pricing.default` column name.** The list-price struct has variants (promotional, introductory). v1 uses `pricing.default` only.
+2. **`pricing.default` column name.** The list-price struct has variants (promotional, introductory). v1 uses `pricing.default` only. Verified against `/admin/system-tables/pricing` on 2026-04-17.
 3. **Deleted workspaces.** `workspaces_latest` only covers active workspaces. Usage from deleted workspaces shows the raw ID. Acceptable.
 4. **Currency.** USD only. No FX.
 5. **First-run UX.** `configure` subcommand does the interactive setup. Running `cost` with no cached `warehouse_id` runs the picker inline and saves before proceeding. No cold failures.
+6. **`system.billing.account_prices`.** Not in the public docs as of 2026-04-17. We assume it is schema-compatible with `list_prices` and probe for it at runtime. If the schema turns out to differ, the probe falls back to `list_prices` and the run continues in list-price mode.
+7. **`system.billing.budget_policy`.** Not in the public docs as of 2026-04-17. Phase 2 requires a spike to determine whether the table exists (possibly under a different path) or whether budget data must come from the Budget Policy REST API. `budget_status.sql` is deferred until that spike resolves. See `docs/superpowers/notes/2026-04-17-system-tables-schema.md`.
 
 ## Licensing
 
