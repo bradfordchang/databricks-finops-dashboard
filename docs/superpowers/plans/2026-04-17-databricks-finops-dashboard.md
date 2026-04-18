@@ -1308,12 +1308,20 @@ def build_tag_filter(
             raise FilterError(f"Invalid tag key: {k!r}")
     predicates = []
     binds: dict[str, str] = {}
+    seen_binds: set[str] = set()
     for k in sorted(tags):
-        bind = f"tag_{k}"
+        bind = "tag_" + k.replace("-", "_")
+        if bind in seen_binds:
+            raise FilterError(
+                f"Tag key {k!r} collides with another key after bind-name normalization"
+            )
+        seen_binds.add(bind)
         predicates.append(f"custom_tags['{k}'] = :{bind}")
         binds[bind] = tags[k]
     return "AND " + " AND ".join(predicates), binds
 
+
+**Note on hyphen sanitization:** While `_ID_RE` allows hyphens in tag keys (e.g., `team-a`), the loader's `_TAG_FILTER_RE` restricts bind names to `[a-zA-Z_][a-zA-Z0-9_]*` (no hyphens). We sanitize hyphens to underscores in the bind name but keep them intact in the `custom_tags['<key>']` reference, which the loader accepts. We also detect collisions (e.g., `team-a` and `team_a` both mapping to `tag_team_a`) and reject them rather than silently overwriting.
 
 _STATIC_GROUP_BY = {
     None: ("workspace_id, product", "workspace_id, product"),
