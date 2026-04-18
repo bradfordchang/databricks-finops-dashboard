@@ -2334,10 +2334,27 @@ EOF
 
 Mirror the `cost_spikes` test pattern: mock `execu.query.return_value` with shaped rows matching the corresponding SQL's SELECT list, call `run_checks(checks=[name], ...)`, assert the finding's shape.
 
-- **idle_warehouses**: input row `{warehouse_id, warehouse_name, uptime_hours, query_count, wasted_cost}`; severity = `medium`; detail mentions hours + query count.
-- **zero_traffic_serving**: input row `{endpoint_name, days_since_last_request}`; severity = `info`.
-- **photon_eligible**: input row `{job_id, job_name, dbu_non_photon}`; severity = `medium`; detail mentions DBUs.
-- **failed_jobs**: input row `{job_id, job_name, failure_count, wasted_dbu}`; severity = `medium`; detail mentions failures + DBUs.
+> **Plan–SQL drift corrections (reconciled against Task 12 SQL):**
+>
+> - **idle_warehouses** (`audit_idle_warehouses.sql` SELECT list: `workspace_id, warehouse_id, warehouse_name, warehouse_type, warehouse_size, query_count, query_span_hours`)
+>   - `uptime_hours` was renamed to `query_span_hours` (it's MIN→MAX query span, not true uptime).
+>   - `wasted_cost` column does not exist — drop from test rows and metrics.
+> - **zero_traffic_serving** (`audit_zero_traffic_serving.sql` SELECT list: `workspace_id, endpoint_id, endpoint_name, served_entity_id, served_entity_name, entity_type, request_count, last_request_time`)
+>   - `days_since_last_request` column does not exist; use `request_count` (always 0) + `last_request_time` (TIMESTAMP or NULL).
+>   - Detail: `f"0 requests; last seen {last_request_time or 'never'}"`.
+> - **photon_eligible** (`audit_photon_eligible.sql` SELECT list: `workspace_id, product, sku_name, dbus, cost`)
+>   - Query is NOT keyed by job; it's keyed by `(workspace_id, product, sku_name)`.
+>   - Replace `{job_id, job_name, dbu_non_photon}` with `{workspace_id, product, sku_name, dbus, cost}`.
+>   - Subject: `f"ws={workspace_id} / {product} / {sku_name}"`; metrics: `{"dbus": dbus, "cost": cost}`.
+> - **failed_jobs** (`audit_failed_jobs.sql` SELECT list: `workspace_id, job_id, job_name, run_id, termination_code, run_start, run_end, run_cost`)
+>   - Query returns run-level rows, not per-job aggregates. `failure_count` and `wasted_dbu` do not exist.
+>   - Replace `{job_id, job_name, failure_count, wasted_dbu}` with `{workspace_id, job_id, job_name, run_id, termination_code, run_start, run_end, run_cost}`.
+>   - Subject: `f"ws={workspace_id} / {job_name or job_id} / run={run_id}"`; metrics: `{"run_cost": float(run_cost)}`; detail mentions `termination_code` + `run_cost`.
+
+- **idle_warehouses**: input row `{workspace_id, warehouse_id, warehouse_name, warehouse_type, warehouse_size, query_count, query_span_hours}`; severity = `medium`; detail mentions `query_span_hours` + `query_count`.
+- **zero_traffic_serving**: input row `{workspace_id, endpoint_id, endpoint_name, served_entity_id, served_entity_name, entity_type, request_count, last_request_time}`; severity = `info`; detail = `"0 requests; last seen <time or 'never'>"`.
+- **photon_eligible**: input row `{workspace_id, product, sku_name, dbus, cost}`; severity = `medium`; detail mentions DBUs and cost.
+- **failed_jobs**: input row `{workspace_id, job_id, job_name, run_id, termination_code, run_start, run_end, run_cost}`; severity = `medium`; detail mentions `termination_code` + `run_cost`.
 
 - [ ] **Step 2: Run tests — fail**
 
