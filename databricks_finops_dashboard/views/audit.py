@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import date
 
 from ..queries.loader import render_query
 from ..sql_exec import SqlExecutor
@@ -75,7 +76,11 @@ def _check_idle_warehouses(
             check="idle_warehouses",
             severity="medium",
             subject=f"ws={r['workspace_id']} / {r['warehouse_name'] or r['warehouse_id']}",
-            detail=f"{r['query_span_hours']}h span, {r['query_count']} queries",
+            detail=(
+                f"{r['query_span_hours']}h span, {r['query_count']} queries"
+                if r["query_span_hours"] is not None
+                else f"—h span, {r['query_count']} queries"
+            ),
             metrics={"query_count": float(r["query_count"])},
         )
         for r in raw
@@ -89,8 +94,6 @@ def _check_zero_traffic_serving(
     end_date: str,
     **_: object,
 ) -> list[AuditFinding]:
-    from datetime import date
-
     lookback_days = (date.fromisoformat(end_date) - date.fromisoformat(start_date)).days or 7
     sql = render_query("audit_zero_traffic_serving", {"workspace_filter": ""})
     raw = execu.query(sql, params={"lookback_days": lookback_days})
