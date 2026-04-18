@@ -2206,7 +2206,7 @@ Expected: FAIL.
 """Audit-check registry + dispatcher. Failures in one check don't kill others."""
 from __future__ import annotations
 
-from typing import Callable
+from collections.abc import Callable
 
 from ..queries.loader import render_query
 from ..sql_exec import SqlExecutor
@@ -2218,7 +2218,14 @@ def _check_cost_spikes(
     spike_threshold: float, idle_threshold: float,
 ) -> list[AuditFinding]:
     del idle_threshold
-    sql = render_query("audit_cost_spikes", {"price_table": price_table})
+    sql = render_query(
+        "audit_cost_spikes",
+        {
+            "price_table": price_table,
+            "workspace_filter": "",
+            "tag_filter": "",
+        },
+    )
     raw = execu.query(
         sql, params={
             "threshold": spike_threshold, "start_date": start_date, "end_date": end_date,
@@ -2231,7 +2238,7 @@ def _check_cost_spikes(
         prev = float(r["prev_week"])
         out.append(AuditFinding(
             check="cost_spikes",
-            severity="high" if pct >= 2 * spike_threshold else "medium",
+            severity="high" if pct >= 1.5 * spike_threshold else "medium",
             subject=f"ws={r['workspace_id']} / {r['product']} / week={r['week']}",
             detail=f"+{pct:.1f}% week over week (${prev:,.2f} → ${curr:,.2f})",
             metrics={"pct_change": pct, "current": curr, "previous": prev},
@@ -2295,6 +2302,8 @@ def run_checks(
             )
     return findings
 ```
+
+MVP scope: the audit dispatcher does not thread workspace/tag filters into audit SQL templates; filters are applied at the cost/trend view layer only. Future work can expose `workspace_ids`/`tag_filters` on `run_checks` and pass-through to each check's `render_query` call + `params`.
 
 - [ ] **Step 4: Run test — pass**
 
