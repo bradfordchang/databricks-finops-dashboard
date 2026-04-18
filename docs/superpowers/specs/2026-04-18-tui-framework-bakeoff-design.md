@@ -56,7 +56,6 @@ Rationale for Rust data layer: no first-party Databricks SDK exists in Rust. She
 Each impl must ship:
 - A working build that produces a runnable artifact (`uv run`, `go build`, `cargo build --release`).
 - A `DEMO.md` in the impl's root describing how to run it.
-- An asciinema `.cast` recording demonstrating the full flow (see section 5).
 
 ## 4. Autonomous orchestration
 
@@ -166,19 +165,26 @@ Each reviewer writes `docs/superpowers/reviews/2026-04-18-<framework>-review.md`
 <paste of build + run output>
 
 ## Captures
-- asciinema: `captures/<framework>/session.cast`
-- Text snapshots:
-  - `captures/<framework>/post-load.txt`
-  - `captures/<framework>/detail-open.txt`
-  - `captures/<framework>/empty.txt`
-  - `captures/<framework>/error.txt`
+Text-buffer snapshots only (no asciinema — subagents lack a PTY):
+- `captures/<framework>/warehouse-picker.txt`
+- `captures/<framework>/post-load.txt`
+- `captures/<framework>/detail-open.txt`
+- `captures/<framework>/group-by-toggled.txt`
+- `captures/<framework>/time-range-toggled.txt`
+- `captures/<framework>/empty.txt`
+- `captures/<framework>/error.txt`
 ```
 
 ### 5.3 Capture format
 
-TUIs don't screenshot well. Reviewers capture:
-- **asciinema `.cast` recording** of a full session: launch → warehouse picker → cost view → group-by toggle → time-range change → refresh → quit.
-- **Four text-buffer snapshots** via `tmux capture-pane` (or equivalent): post-load, detail pane open, empty state, error state.
+Subagents do not have a real PTY, so asciinema recording is not used. Reviewers capture text-buffer snapshots only, via `tmux capture-pane -p` or equivalent against a headless pty (`script`, `ptyprocess`, etc.). Required snapshots, one per key state:
+- `warehouse-picker.txt` — modal visible, before selection
+- `post-load.txt` — cost table rendered after first query
+- `detail-open.txt` — detail pane visible for the focused row
+- `group-by-toggled.txt` — after one `g` keypress (different grouping from `post-load.txt`)
+- `time-range-toggled.txt` — after one `t` keypress (different range from `post-load.txt`)
+- `empty.txt` — empty-result state
+- `error.txt` — error state (force by passing a bogus `--warehouse-id`)
 
 ### 5.4 Synthesizer output
 
@@ -187,7 +193,7 @@ TUIs don't screenshot well. Reviewers capture:
 - One-paragraph rationale per axis where the winner is ahead.
 - One-paragraph "why not the others" per loser.
 - Links to all three source reviews.
-- Links to all three asciinema casts.
+- Links to the key text snapshots from each review.
 
 ## 6. Failure handling (no user prompt)
 
@@ -212,7 +218,7 @@ Orchestrator logs phase start/end timestamps to `docs/superpowers/reviews/bakeof
 ## 8. Done means
 
 - Three working prototype builds on three branches.
-- Three review documents with complete scores, evidence, asciinema casts, and text snapshots.
+- Three review documents with complete scores, evidence, and text snapshots.
 - One winner report at `docs/superpowers/reviews/2026-04-18-tui-bakeoff-result.md`.
 - `bakeoff.log` capturing wall-time for each phase.
 - All of the above committed; user has not been prompted since kickoff.
