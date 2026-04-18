@@ -101,9 +101,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Entry point; delegated wiring added in a later task."""
-    from .runner import run  # type: ignore[import-not-found]
+    from .runner import run
 
     parser = build_parser()
     args = parser.parse_args(argv)
-    return run(args)  # type: ignore[no-any-return]
+    return run(args)
