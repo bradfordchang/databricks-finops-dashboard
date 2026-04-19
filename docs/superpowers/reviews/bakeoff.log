@@ -1,0 +1,3 @@
+# TUI framework bakeoff log
+# Format: ISO8601 timestamp | phase | event | notes
+2026-04-19T06:43:06Z | phase0 | complete | preflight ok (warehouse SUCCEEDED), branches created, origin https://github.com/bradfordchang/databricks-finops-dashboard.git reachable
