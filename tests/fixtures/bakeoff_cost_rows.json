@@ -1,0 +1,21 @@
+{
+  "group_by": "product",
+  "time_range_days": 30,
+  "generated_at": "2026-04-18T00:00:00Z",
+  "rows": [
+    {"key": "JOBS",              "current_cost": 12450.37, "previous_cost": 11200.10, "delta_pct":  11.16, "delta_abs":  1250.27},
+    {"key": "SQL",               "current_cost":  8321.08, "previous_cost":  9110.55, "delta_pct":  -8.67, "delta_abs":  -789.47},
+    {"key": "INTERACTIVE",       "current_cost":  5012.00, "previous_cost":  4800.00, "delta_pct":   4.42, "delta_abs":   212.00},
+    {"key": "DLT",               "current_cost":  3220.44, "previous_cost":  2100.00, "delta_pct":  53.35, "delta_abs":  1120.44},
+    {"key": "MODEL_SERVING",     "current_cost":   812.50, "previous_cost":   912.50, "delta_pct": -10.96, "delta_abs":  -100.00},
+    {"key": "VECTOR_SEARCH",     "current_cost":   105.22, "previous_cost":     0.00, "delta_pct":   null, "delta_abs":   105.22}
+  ],
+  "details": {
+    "JOBS":          [{"line_item": "job_id_1a", "cost": 4100.12}, {"line_item": "job_id_9b", "cost": 3020.00}, {"line_item": "job_id_x", "cost": 2200.25}, {"line_item": "job_id_z", "cost": 1880.00}, {"line_item": "job_id_q", "cost": 1250.00}],
+    "SQL":           [{"line_item": "warehouse_main",    "cost": 5100.08}, {"line_item": "warehouse_bi",  "cost": 2221.00}, {"line_item": "warehouse_adhoc", "cost": 1000.00}],
+    "INTERACTIVE":   [{"line_item": "cluster_adhoc_1",   "cost": 3012.00}, {"line_item": "cluster_platform","cost": 2000.00}],
+    "DLT":           [{"line_item": "pipeline_core",     "cost": 2220.44}, {"line_item": "pipeline_cdc",  "cost": 1000.00}],
+    "MODEL_SERVING": [{"line_item": "endpoint_llm",      "cost":  812.50}],
+    "VECTOR_SEARCH": [{"line_item": "index_products",    "cost":  105.22}]
+  }
+}
